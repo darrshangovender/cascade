@@ -40,7 +40,7 @@ class Budget:
 
     def check(self) -> None:
         if self._spent_usd > self.max_cost_usd:
-            raise BudgetExceeded(f"cost {self._spent_usd:.4f} > {self.max_cost_usd:.4f} USD")
+            raise BudgetExceeded(f"cost {self._spent_usd:.6f} > {self.max_cost_usd:.6f} USD")
         if self._elapsed_ms > self.max_latency_ms:
             raise BudgetExceeded(f"latency {self._elapsed_ms:.0f} > {self.max_latency_ms:.0f} ms")
         if self._calls > self.max_calls:

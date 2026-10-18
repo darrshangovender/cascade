@@ -51,13 +51,13 @@ Four implementations trade cost against reliability — see [verifiers.md](verif
 
 ## 4. Policy (`policy.py`) + calibration (`calibration.py`)
 
-The policy accepts when `verdict.confidence >= tier_threshold`. Thresholds are
+The policy accepts when `verdict.passed and verdict.confidence >= tier_threshold`. Thresholds are
 the tuning knob, and `calibration.py` fits them offline against a labelled set to
 hit a target accuracy at minimum cost — see [calibration.md](calibration.md).
 
 ## Cost accounting
 
-Every model call **and every verifier call** is charged to a `Budget` (cost,
-latency, call-count caps). Verifier overhead is real money — a consistency check
+Every model call **and every verifier call** is charged to a `Budget` for cost
+and latency; the call-count cap counts answer calls only. Verifier overhead is real money — a consistency check
 at n=5 costs ~5 model calls — so the accounting includes it. This is what lets
 calibration reason about true cost, not just model-answer cost.

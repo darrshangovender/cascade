@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "cascade: verifier-gated LLM model cascades with offline threshold calibration"
+type: software
+license: MIT
+version: 0.1.1
+date-released: 2026-10-14
+authors:
+  - family-names: Govender
+    given-names: Darrshan
+    email: darrshangovender@gmail.com
+repository-code: "https://github.com/darrshangovender/cascade"
+keywords:
+  - llm
+  - model-routing
+  - cascade
+  - cost-optimisation
+  - verification

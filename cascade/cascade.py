@@ -58,19 +58,31 @@ class Cascade:
         steps: list[Step] = []
         best_step: Step | None = None
         breach: BudgetExceeded | None = None
+        # Spend from a call that completed but could not be recorded as a step (see below).
+        lost_cost = lost_latency = 0.0
 
         for idx in range(entry, len(self.tiers)):
             tier = self.tiers[idx]
             is_last = idx == len(self.tiers) - 1
+            resp = tier.model.complete(query.text, system=query.system)
             try:
-                resp = tier.model.complete(query.text, system=query.system)
                 budget.charge(resp.cost_usd, resp.latency_ms)
-                verdict = tier.verifier.verify(query, resp)
-                # Charge the verifier's own LLM spend (0 for rule-based).
-                budget.charge(verdict.cost_usd, 0.0, count=False)
             except BudgetExceeded as exc:
+                # The call already ran and was paid for, but its answer was never verified, so
+                # it is not a candidate. The money is still spent: the result must report it.
                 breach = exc
+                lost_cost += resp.cost_usd
+                lost_latency += resp.latency_ms
                 break
+            verdict = tier.verifier.verify(query, resp)
+            overspent: BudgetExceeded | None = None
+            try:
+                # Charge the verifier's own LLM spend and time (0 for rule-based). Its calls
+                # are spend but not answer-generation calls, so they do not count towards
+                # ``max_calls``.
+                budget.charge(verdict.cost_usd, verdict.latency_ms, count=False)
+            except BudgetExceeded as exc:
+                overspent = exc  # the verifier already ran: keep its verdict, then stop
 
             accepted = self.policy.accept(idx, verdict, is_last)
             step = Step(tier=idx, response=resp, verdict=verdict, escalated=not accepted)
@@ -79,7 +91,10 @@ class Cascade:
                 best_step = step
 
             if accepted:
-                return self._result(query, steps, winning=step)
+                return self._result(query, steps, step, lost_cost, lost_latency)
+            if overspent is not None:
+                breach = overspent
+                break
 
         if not steps:
             # The budget tripped before any tier produced a verdict, so there is
@@ -88,17 +103,24 @@ class Cascade:
             # would have no way to tell apart from a model that said nothing.
             raise breach if breach is not None else BudgetExceeded("no tier ran")
 
-        # Escalation exhausted or budget hit — return the highest-confidence step.
+        # Escalation exhausted or budget hit: return the highest-confidence step.
         winning = best_step or steps[-1]
-        return self._result(query, steps, winning=winning)
+        return self._result(query, steps, winning, lost_cost, lost_latency)
 
     @staticmethod
-    def _result(query: Query, steps: list[Step], winning: Step) -> RouteResult:
+    def _result(
+        query: Query,
+        steps: list[Step],
+        winning: Step,
+        lost_cost: float = 0.0,
+        lost_latency: float = 0.0,
+    ) -> RouteResult:
         return RouteResult(
             query=query,
             answer=winning.response.text,
             final_tier=winning.tier,
             steps=steps,
-            total_cost_usd=sum(s.response.cost_usd + s.verdict.cost_usd for s in steps),
-            total_latency_ms=sum(s.response.latency_ms for s in steps),
+            total_cost_usd=lost_cost + sum(s.response.cost_usd + s.verdict.cost_usd for s in steps),
+            total_latency_ms=lost_latency
+            + sum(s.response.latency_ms + s.verdict.latency_ms for s in steps),
         )

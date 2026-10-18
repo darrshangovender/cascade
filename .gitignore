@@ -54,7 +54,8 @@ logs/
 *.log
 
 # --- Benchmarks ---
-benchmarks/results.json
+# results.json (the offline MockLLM run quoted in the README) is committed; real-model runs are not.
+benchmarks/results-anthropic.json
 
 # --- Docker ---
 docker-compose.override.yml

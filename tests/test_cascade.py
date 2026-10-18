@@ -81,3 +81,72 @@ def test_budget_breach_before_any_tier_raises_not_crashes():
 
 
 import pytest  # noqa: E402  (kept beside the test that needs it)
+
+
+def test_route_latency_includes_verifier_calls():
+    """Verifier calls run one after another with the answer, so they cost wall-clock time.
+    Route latency used to count the answer calls only."""
+    from cascade.verifiers import ConsistencyVerifier
+
+    m = MockLLM("gpt-4o-mini", 0, 0.99, latency_ms=50.0)
+    casc = Cascade([Tier(m, ConsistencyVerifier(m, n=5))], AlwaysAcceptPolicy())
+    result = casc.run(gold_query("q", "7", 0.05))
+    assert result.steps[0].verdict.latency_ms == 200.0  # four extra samples at 50 ms
+    assert result.total_latency_ms == 250.0  # plus the answer itself
+
+
+def test_a_latency_cap_counts_verifier_time():
+    """The answer alone (50 ms) is inside a 120 ms cap; the four sequential verifier samples
+    (200 ms) are what push the route over it, so escalation stops after tier 0."""
+    from cascade.verifiers import ConsistencyVerifier
+
+    cheap = MockLLM("gpt-4o-mini", 0, 0.99, latency_ms=50.0)
+    strong = MockLLM("claude-opus-4-7", 1, 0.99, latency_ms=50.0)
+    tiers = [Tier(cheap, ConsistencyVerifier(cheap, n=5)), Tier(strong, RuleVerifier())]
+    casc = Cascade(tiers, ThresholdPolicy([1.01, 0.0]))
+    result = casc.run(gold_query("q", "7", 0.05), budget=Budget(max_latency_ms=120))
+    assert [s.tier for s in result.steps] == [0]
+    assert result.total_latency_ms == 250.0
+
+
+def test_a_verifier_that_tips_the_cap_still_returns_its_verified_answer():
+    """The answer fit the budget; its verifier's calls tipped it over. The step used to be
+    thrown away and route() raised, although a verified answer existed."""
+    from cascade.verifiers import ConsistencyVerifier
+
+    m = MockLLM("gpt-4o-mini", 0, 0.99)
+    q = gold_query("q", "7", 0.05)
+    one_call = m.complete(q.text).cost_usd
+    casc = Cascade([Tier(m, ConsistencyVerifier(m, n=5))], AlwaysAcceptPolicy())
+    result = casc.run(q, budget=Budget(max_cost_usd=one_call * 1.5))
+    assert result.answer == "7" and len(result.steps) == 1
+    assert result.total_cost_usd > one_call * 1.5  # the verifier's spend is reported, not hidden
+
+
+def test_an_overspent_route_stops_escalating_and_returns_the_best_step():
+    from cascade.verifiers import ConsistencyVerifier
+
+    cheap = MockLLM("gpt-4o-mini", 0, 0.99)
+    strong = MockLLM("claude-opus-4-7", 1, 0.99)
+    q = gold_query("q", "7", 0.05)
+    one_call = cheap.complete(q.text).cost_usd
+    tiers = [Tier(cheap, ConsistencyVerifier(cheap, n=5)), Tier(strong, RuleVerifier())]
+    casc = Cascade(tiers, ThresholdPolicy([1.01, 0.0]))  # tier 0 can never be accepted
+    result = casc.run(q, budget=Budget(max_cost_usd=one_call * 1.5))
+    assert [s.tier for s in result.steps] == [0]  # the budget stopped the escalation
+    assert result.final_tier == 0
+
+
+def test_the_cost_of_a_call_that_breached_the_cap_is_reported():
+    """The strong tier's call ran and was paid for, so total_cost_usd must include it even
+    though its (unverified) answer is not returned."""
+    cheap = MockLLM("gpt-4o-mini", 0, 0.3)
+    strong = MockLLM("claude-opus-4-7", 1, 0.9)
+    q = gold_query("q", "7", 0.5)
+    cheap_cost = cheap.complete(q.text).cost_usd
+    strong_cost = strong.complete(q.text).cost_usd
+    tiers = [Tier(cheap, RuleVerifier()), Tier(strong, RuleVerifier())]
+    casc = Cascade(tiers, ThresholdPolicy([1.01, 0.0]))
+    result = casc.run(q, budget=Budget(max_cost_usd=cheap_cost * 1.5))
+    assert result.final_tier == 0 and len(result.steps) == 1
+    assert result.total_cost_usd == pytest.approx(cheap_cost + strong_cost)

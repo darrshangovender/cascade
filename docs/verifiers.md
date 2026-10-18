@@ -2,7 +2,7 @@
 
 A verifier answers one question: *was the cheap model's answer good enough, or
 should we escalate?* It returns a `Verdict(passed, confidence, cost_usd)`. The
-policy escalates when `confidence` falls below the tier's threshold.
+policy escalates when the verdict failed or its `confidence` falls below the tier's threshold.
 
 The verifier is the single most important design choice in a cascade. A perfect
 verifier gives you the strong model's accuracy at the cheap model's cost. A
@@ -19,10 +19,12 @@ its reliability.
 
 ## Cost intuition
 
-With per-token prices roughly `mini : sonnet : opus = 1 : 20 : 100`:
+With list prices for `gpt-4o-mini : claude-sonnet-4-5 : claude-opus-4-7` of roughly
+`1 : 20 : 33` per input token (see `PRICES` in `cascade/llm.py`):
 
 - Consistency at N=5 on the **cheap** model ≈ 5 cheap calls ≈ **free** relative to one strong call.
-- Consistency at N=5 on the **mid** model ≈ 5 mid calls ≈ **one strong call** — so it wipes out the savings. Use self-check (one call) on mid tiers instead.
+- Consistency at N=5 on the **mid** model ≈ 5 mid calls ≈ **three strong calls** — it wipes out any saving. Use self-check (one call) on mid tiers instead.
+- Even a self-check on the mid tier makes a mid answer cost about two mid calls, which is more than one strong call when mid and strong are priced within 2× of each other. In that regime drop the mid tier (`cascade-2tier` in the benchmark).
 - Judge on the **strong** model to grade a **mid** answer costs a full strong call — only worth it when a wrong accept is expensive.
 
 This is why the shipped benchmark uses **consistency on the cheap tier** and

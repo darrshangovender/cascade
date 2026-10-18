@@ -4,7 +4,9 @@ Public surface:
 
     from cascade import Router, Cascade, Tier, Budget
     from cascade.llm import MockLLM, AnthropicLLM, OpenAILLM
-    from cascade.verifiers import RuleVerifier, SelfCheckVerifier, ConsistencyVerifier, JudgeVerifier
+    from cascade.verifiers import (
+        ConsistencyVerifier, JudgeVerifier, RuleVerifier, SelfCheckVerifier,
+    )
     from cascade.policy import ThresholdPolicy
     from cascade.calibration import calibrate, CalibrationItem
 """
@@ -16,7 +18,7 @@ from cascade.policy import AlwaysAcceptPolicy, Policy, TargetAccuracyPolicy, Thr
 from cascade.router import Router
 from cascade.types import Difficulty, LLMResponse, Query, RouteResult, Verdict
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "AlwaysAcceptPolicy",

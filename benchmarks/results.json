@@ -1,0 +1,58 @@
+{
+  "provider": "mock",
+  "models": [
+    "gpt-4o-mini",
+    "claude-sonnet-4-5",
+    "claude-opus-4-7"
+  ],
+  "dataset": "synthetic [GOLD] items, 60/25/15 easy/medium/hard difficulty mix",
+  "n_train": 150,
+  "n_test": 200,
+  "calibration_target_accuracy": 0.9163,
+  "rows": {
+    "cheap-only": {
+      "accuracy": 0.61,
+      "cost_per_q": 3e-06,
+      "model_calls_per_q": 1.0
+    },
+    "mid-only": {
+      "accuracy": 0.8,
+      "cost_per_q": 7e-05,
+      "model_calls_per_q": 1.0
+    },
+    "strong-only": {
+      "accuracy": 0.935,
+      "cost_per_q": 0.000117,
+      "model_calls_per_q": 1.0
+    },
+    "cascade": {
+      "accuracy": 0.88,
+      "cost_per_q": 0.000176,
+      "thresholds": [
+        0.7,
+        0.7,
+        0.0
+      ],
+      "met_target_on_train": true,
+      "tiers_per_q": 1.69,
+      "verifier_calls_per_q": 4.46,
+      "model_calls_per_q": 6.14,
+      "cost_change_vs_strong": 0.5043,
+      "accuracy_ratio_vs_strong": 0.9412
+    },
+    "cascade-2tier": {
+      "accuracy": 0.93,
+      "cost_per_q": 0.000111,
+      "thresholds": [
+        0.85,
+        0.0
+      ],
+      "met_target_on_train": true,
+      "tiers_per_q": 1.79,
+      "verifier_calls_per_q": 4.0,
+      "model_calls_per_q": 5.79,
+      "cost_change_vs_strong": -0.0513,
+      "accuracy_ratio_vs_strong": 0.9947
+    }
+  }
+}

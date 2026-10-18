@@ -24,18 +24,20 @@ chosen thresholds are fully reproducible.
 
 ## What the frontier looks like
 
-From `examples/calibration_demo.py` (offline, 80-item set):
+From `examples/calibration_demo.py` (offline `MockLLM`, synthetic 80-item set,
+prices from `cascade/llm.py`). `tiers` counts answer-generation calls;
+`model_calls` adds every verifier call:
 
 ```
-target=0.60 [MET]  thresholds=(0.00, 0.00)  acc=0.662  cost=$0.00016/q  calls=1.60
-target=0.75 [MET]  thresholds=(0.70, 0.00)  acc=0.800  cost=$0.00027/q  calls=2.09
-target=0.90 [MET]  thresholds=(0.85, 0.70)  acc=0.900  cost=$0.00036/q  calls=2.44
+target=0.60 [MET]  thresholds=(0.0, 0.0, 0.0)  acc=0.662  cost=$0.00013/q  tiers=1.60  model_calls=6.00
+target=0.75 [MET]  thresholds=(0.7, 0.0, 0.0)  acc=0.800  cost=$0.00021/q  tiers=2.09  model_calls=6.79
+target=0.90 [MET]  thresholds=(0.85, 0.7, 0.0)  acc=0.900  cost=$0.00027/q  tiers=2.44  model_calls=7.33
 ```
 
-Accuracy and cost rise together, monotonically — exactly the trade-off you'd
-expect. You pick the operating point your product needs: a customer-facing
-feature might demand 0.90; a batch enrichment job might happily take 0.75 at 25%
-less cost.
+Accuracy and cost rise together, monotonically, which is the trade-off you
+would expect. Whether any point on the curve is cheaper than simply calling the
+strong model depends on the price gap between tiers; see the README's Results
+section for the comparison against single-model baselines.
 
 ## Recalibrating in production
 

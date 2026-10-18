@@ -36,7 +36,15 @@ class JudgeVerifier(Verifier):
         score = _parse_score(review.text)
         conf = max(0.0, min(1.0, score / 10.0))
         passed = score >= self.accept_score
-        return self._tag(Verdict(passed, conf, f"judge score {score:.1f}/10", cost_usd=review.cost_usd))
+        verdict = Verdict(
+            passed,
+            conf,
+            f"judge score {score:.1f}/10",
+            cost_usd=review.cost_usd,
+            model_calls=1,
+            latency_ms=review.latency_ms,
+        )
+        return self._tag(verdict)
 
 
 def _carry_gold(query: Query) -> str:

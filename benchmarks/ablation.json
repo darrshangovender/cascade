@@ -1,0 +1,26 @@
+{
+  "original accounting": {
+    "accuracy_vs_strong": 0.9412,
+    "cost_vs_strong": -0.3419,
+    "answer_calls_per_q": 1.69,
+    "model_calls_per_q": 6.14,
+    "strong_only_cost_per_q": 0.000351,
+    "cascade_cost_per_q": 0.000231
+  },
+  "+ strict grader": {
+    "accuracy_vs_strong": 0.9412,
+    "cost_vs_strong": -0.3419,
+    "answer_calls_per_q": 1.69,
+    "model_calls_per_q": 6.14,
+    "strong_only_cost_per_q": 0.000351,
+    "cascade_cost_per_q": 0.000231
+  },
+  "+ current Opus price": {
+    "accuracy_vs_strong": 0.9412,
+    "cost_vs_strong": 0.5043,
+    "answer_calls_per_q": 1.69,
+    "model_calls_per_q": 6.14,
+    "strong_only_cost_per_q": 0.000117,
+    "cascade_cost_per_q": 0.000176
+  }
+}

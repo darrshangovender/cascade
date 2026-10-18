@@ -41,7 +41,15 @@ class SelfCheckVerifier(Verifier):
         # Preserve any gold sentinel so the mock model can grade deterministically.
         review = self.model.complete(prompt + _carry_gold(query), system=_SYSTEM)
         passed, conf = _parse(review.text)
-        return self._tag(Verdict(passed, conf, review.text.strip()[:120], cost_usd=review.cost_usd))
+        verdict = Verdict(
+            passed,
+            conf,
+            review.text.strip()[:120],
+            cost_usd=review.cost_usd,
+            model_calls=1,
+            latency_ms=review.latency_ms,
+        )
+        return self._tag(verdict)
 
 
 def _carry_gold(query: Query) -> str:

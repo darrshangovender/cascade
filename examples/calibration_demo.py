@@ -58,13 +58,15 @@ def main() -> None:
         print(
             f"target={target:.2f} [{status}]  "
             f"thresholds={tuple(round(t, 2) for t in c.thresholds)}  "
-            f"acc={c.accuracy:.3f}  cost=${c.mean_cost_usd:.5f}/q  calls={c.mean_calls:.2f}"
+            f"acc={c.accuracy:.3f}  cost=${c.mean_cost_usd:.5f}/q  "
+            f"tiers={c.mean_calls:.2f}  model_calls={c.mean_model_calls:.2f}"
         )
 
     print("\nPareto frontier (cheapest -> most accurate):")
     front = calibrate(factory(), items, n_tiers=3, target_accuracy=0.99).frontier
     for p in front:
-        print(f"  acc={p.accuracy:.3f}  cost=${p.mean_cost_usd:.5f}/q  thresholds={tuple(round(t,2) for t in p.thresholds)}")
+        thresholds = tuple(round(t, 2) for t in p.thresholds)
+        print(f"  acc={p.accuracy:.3f}  cost=${p.mean_cost_usd:.5f}/q  thresholds={thresholds}")
 
 
 if __name__ == "__main__":

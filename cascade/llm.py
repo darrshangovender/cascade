@@ -20,19 +20,34 @@ from __future__ import annotations
 
 import hashlib
 import re
+import warnings
 from typing import Protocol, runtime_checkable
 
+from cascade.grading import grade
 from cascade.types import LLMResponse
 
-# Rough public per-1k-token prices (USD), used for cost accounting.
+# List prices in USD per 1k tokens (prompt, completion), used for cost accounting.
+# Anthropic rates are first-party API list prices (checked 2026-10-14 against
+# platform.claude.com/docs/en/about-claude/pricing);
+# OpenAI rates are the long-published gpt-4o / gpt-4o-mini list prices (cross-checked on
+# third-party price trackers, not openai.com). Update when
+# providers change pricing — every calibration decision depends on this table.
+# Not modelled: Claude Haiku 5.5 charges $0.50 / $2.50 per million tokens for prompts over
+# 100,000 tokens (the row below is the up-to-100,000 rate), and cache / batch discounts.
 PRICES: dict[str, tuple[float, float]] = {
-    # model: (prompt_per_1k, completion_per_1k)
-    "claude-haiku-4-5": (0.0008, 0.004),
+    "claude-haiku-4-5": (0.001, 0.005),
+    "claude-haiku-5-5": (0.0001, 0.0005),
     "claude-sonnet-4-5": (0.003, 0.015),
-    "claude-opus-4-7": (0.015, 0.075),
+    "claude-sonnet-5-5": (0.002, 0.010),
+    "claude-opus-4-7": (0.005, 0.025),
+    "claude-opus-5-5": (0.004, 0.020),
     "gpt-4o-mini": (0.00015, 0.0006),
     "gpt-4o": (0.0025, 0.01),
 }
+
+# Used only for models missing from PRICES; a warning is emitted once per model.
+FALLBACK_PRICE: tuple[float, float] = (0.001, 0.002)
+_warned_unknown: set[str] = set()
 
 
 @runtime_checkable
@@ -51,7 +66,15 @@ def _estimate_tokens(text: str) -> int:
 
 
 def price_of(model: str, prompt_tokens: int, completion_tokens: int) -> float:
-    p_in, p_out = PRICES.get(model, (0.001, 0.002))
+    """Cost of one call. Unknown models use FALLBACK_PRICE and warn once."""
+    if model not in PRICES and model not in _warned_unknown:
+        _warned_unknown.add(model)
+        warnings.warn(
+            f"no price for model {model!r}; using fallback {FALLBACK_PRICE} USD/1k tokens. "
+            "Add it to cascade.llm.PRICES or cost-based calibration will be wrong.",
+            stacklevel=2,
+        )
+    p_in, p_out = PRICES.get(model, FALLBACK_PRICE)
     return (prompt_tokens / 1000) * p_in + (completion_tokens / 1000) * p_out
 
 
@@ -123,7 +146,8 @@ class MockLLM:
         verdict = truth if grader_right else (not truth)
         if "SCORE" in system.upper():  # judge rubric
             score = 9 if verdict else 2
-            return f"SCORE: {score}, REASON: {'consistent with expected' if verdict else 'appears incorrect'}"
+            reason = "consistent with expected" if verdict else "appears incorrect"
+            return f"SCORE: {score}, REASON: {reason}"
         yn = "YES" if verdict else "NO"
         conf = 88 if grader_right else 55
         return f"VERDICT: {yn}, CONFIDENCE: {conf}"
@@ -162,11 +186,8 @@ def _extract_candidate(prompt: str) -> str:
 
 
 def _loose_match(a: str, gold: str) -> bool:
-    # Both sides must be non-empty: "" is a substring of every gold, so an
-    # unparseable candidate used to match anything and the grader role-play
-    # would report it as correct.
-    a, g = a.strip().lower(), gold.strip().lower()
-    return bool(a) and bool(g) and (g in a or a in g)
+    """Ground truth for the grader role-play: the same rule the benchmark grades by."""
+    return grade(a, gold)
 
 
 def _logistic(x: float) -> float:
@@ -178,11 +199,10 @@ def _logistic(x: float) -> float:
 def _plausible_wrong(gold: str, seed: int) -> str:
     """Produce a deterministic wrong-but-plausible answer.
 
-    The result must not *contain* the gold string. Every grader here matches
-    loosely (substring in either direction), so decorating the gold — the old
-    ``f"{gold} (incorrect variant N)"`` — was scored *correct*, which meant the
-    mock could not simulate a wrong answer at all on non-numeric golds and any
-    accuracy measured over such a set came out near 100%.
+    The result must not grade as correct against ``gold``. Appending text to the
+    gold (the old ``f"{gold} (incorrect variant N)"``) still contains the gold as a
+    whole-token phrase, so it would be scored correct and the mock could not
+    simulate a wrong answer on non-numeric golds.
     """
     g = gold.strip()
     if g.lstrip("-").isdigit():
@@ -226,7 +246,8 @@ class AnthropicLLM:
         text = "".join(block.text for block in msg.content if getattr(block, "type", "") == "text")
         pt = msg.usage.input_tokens
         ct = msg.usage.output_tokens
-        return LLMResponse(text, self.model, self.tier, pt, ct, price_of(self.model, pt, ct), latency)
+        cost = price_of(self.model, pt, ct)
+        return LLMResponse(text, self.model, self.tier, pt, ct, cost, latency)
 
 
 class OpenAILLM:
@@ -262,4 +283,5 @@ class OpenAILLM:
         text = resp.choices[0].message.content or ""
         pt = resp.usage.prompt_tokens
         ct = resp.usage.completion_tokens
-        return LLMResponse(text, self.model, self.tier, pt, ct, price_of(self.model, pt, ct), latency)
+        cost = price_of(self.model, pt, ct)
+        return LLMResponse(text, self.model, self.tier, pt, ct, cost, latency)

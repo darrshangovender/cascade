@@ -7,11 +7,11 @@ Pydantic models, so a route can be serialised, logged, and replayed.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
-class Difficulty(str, Enum):
+class Difficulty(StrEnum):
     """Estimated difficulty band for a query. Drives the entry tier."""
 
     EASY = "easy"
@@ -60,6 +60,10 @@ class Verdict:
     # Cost of running the verifier itself (verifiers that call an LLM — self-check,
     # consistency, judge — spend real tokens; the cascade charges this to the budget).
     cost_usd: float = 0.0
+    # Number of model calls the verifier itself made (0 for rule-based).
+    model_calls: int = 0
+    # Wall-clock time of those calls (they run one after another, so it adds up).
+    latency_ms: float = 0.0
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.confidence <= 1.0:
@@ -87,6 +91,11 @@ class RouteResult:
     total_cost_usd: float
     total_latency_ms: float
     difficulty: Difficulty | None = None
+
+    @property
+    def n_model_calls(self) -> int:
+        """Every model call this route made: one answer per tier plus verifier calls."""
+        return len(self.steps) + sum(s.verdict.model_calls for s in self.steps)
 
     @property
     def n_escalations(self) -> int:

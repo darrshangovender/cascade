@@ -1,3 +1,5 @@
+import pytest
+
 from cascade.llm import MockLLM
 from cascade.types import LLMResponse, Query, Verdict
 from cascade.verifiers import (
@@ -6,6 +8,7 @@ from cascade.verifiers import (
     RuleVerifier,
     SelfCheckVerifier,
 )
+from cascade.verifiers.consistency import _norm
 
 
 def _resp(text: str, tier: int = 0) -> LLMResponse:
@@ -106,3 +109,46 @@ def test_consistency_confidence_unchanged_when_candidate_is_modal():
     verdict = v.verify(Query("q"), _resp("7"))
     assert verdict.passed
     assert verdict.confidence == 1.0
+
+
+def test_verifiers_report_their_own_model_calls():
+    """Verifier calls are model calls; the benchmark reports them separately."""
+    from tests.conftest import gold_query
+
+    m = MockLLM("gpt-4o-mini", 0, 0.5)
+    q = gold_query("What is 2+2?", "4", 0.1)
+    resp = m.complete(q.text)
+    assert ConsistencyVerifier(m, n=5).verify(q, resp).model_calls == 4
+    assert SelfCheckVerifier(m).verify(q, resp).model_calls == 1
+    assert JudgeVerifier(m).verify(q, resp).model_calls == 1
+    assert RuleVerifier().verify(q, resp).model_calls == 0
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("1,234", "1234"),
+        ("$1,234.00", "1234"),
+        ("The answer is 15 boxes", "15"),
+        ("3 crates of 5 each, so the answer is 15", "15.0"),
+        ("  Paris. ", "paris"),
+    ],
+)
+def test_consistency_votes_equivalent_answers_together(a, b):
+    assert _norm(a) == _norm(b)
+
+
+@pytest.mark.parametrize(("a", "b"), [("1,234", "1,235"), ("12", "13"), ("Paris", "Parish")])
+def test_consistency_keeps_different_answers_apart(a, b):
+    """Regression: the old normaliser took the first digit run, so "1,234" and
+    "1,235" both became "1" and counted as full agreement."""
+    assert _norm(a) != _norm(b)
+
+
+def test_consistency_norm_survives_absurdly_long_numbers():
+    assert _norm("9" * 400)  # float overflow to inf must not raise
+
+
+def test_consistency_votes_exponent_and_unicode_minus_forms_together():
+    assert _norm("1e5") == _norm("100000") == "100000"
+    assert _norm(chr(0x2212) + "5") == _norm("-5") == "-5"

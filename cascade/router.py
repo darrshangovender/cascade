@@ -41,7 +41,12 @@ class Router:
         band = self.difficulty.classify(query)
         entry = entry_tier(band, len(self.cascade.tiers))
         # Fresh budget per route unless a caller supplies one.
-        b = budget or (Budget(**_budget_kwargs(self.default_budget)) if self.default_budget else Budget())
+        if budget is not None:
+            b = budget
+        elif self.default_budget is not None:
+            b = Budget(**_budget_kwargs(self.default_budget))
+        else:
+            b = Budget()
         result = self.cascade.run(query, entry_tier=entry, budget=b)
         result.difficulty = band
         return result

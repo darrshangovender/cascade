@@ -24,6 +24,7 @@ import itertools
 from dataclasses import dataclass
 
 from cascade.cascade import Cascade
+from cascade.grading import grade
 from cascade.policy import ThresholdPolicy
 from cascade.types import Query
 
@@ -39,7 +40,15 @@ class OperatingPoint:
     thresholds: tuple[float, ...]
     accuracy: float
     mean_cost_usd: float
+    # Answer-generation calls per query (one per tier attempted).
     mean_calls: float
+    # Extra model calls spent by verifiers per query (consistency samples,
+    # self-check, judge). Total model calls = mean_calls + mean_verifier_calls.
+    mean_verifier_calls: float = 0.0
+
+    @property
+    def mean_model_calls(self) -> float:
+        return self.mean_calls + self.mean_verifier_calls
 
 
 @dataclass
@@ -51,15 +60,13 @@ class CalibrationResult:
 
 
 def _grade(answer: str, gold: str) -> bool:
-    """Loose correctness check used for calibration + benchmarking."""
-    a = answer.strip().lower()
-    g = gold.strip().lower()
-    # An empty answer must never grade correct: "" is a substring of every gold,
-    # so ``a in g`` used to fire unconditionally and a model that returned
-    # nothing counted as a hit — inflating every accuracy number downstream.
-    if not a or not g:
-        return False
-    return g in a or a in g
+    """Correctness check used for calibration and benchmarking.
+
+    Delegates to :func:`cascade.grading.grade` (numeric match on numeric golds,
+    whole-token match on text golds). Kept under this name for callers that
+    imported it before the grader moved to its own module.
+    """
+    return grade(answer, gold)
 
 
 def evaluate_thresholds(
@@ -72,18 +79,21 @@ def evaluate_thresholds(
     n_correct = 0
     total_cost = 0.0
     total_calls = 0
+    total_verifier_calls = 0
     for item in items:
         result = cascade.run(item.query)
         if _grade(result.answer, item.gold):
             n_correct += 1
         total_cost += result.total_cost_usd
         total_calls += len(result.steps)
+        total_verifier_calls += sum(step.verdict.model_calls for step in result.steps)
     n = len(items)
     return OperatingPoint(
         thresholds=thresholds,
         accuracy=n_correct / n,
         mean_cost_usd=total_cost / n,
         mean_calls=total_calls / n,
+        mean_verifier_calls=total_verifier_calls / n,
     )
 
 
